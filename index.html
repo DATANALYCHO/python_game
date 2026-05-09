@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>조선 서당 탐험</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<!-- 인증 오버레이 (로그인/회원가입) -->
+<div id="auth-overlay">
+  <div id="auth-modal">
+    <div id="auth-logo">⚔ 조선 서당 탐험</div>
+    <div id="auth-tabs">
+      <div id="auth-tab-login"    class="auth-tab active" onclick="switchAuthTab('login')">입장</div>
+      <div id="auth-tab-register" class="auth-tab"        onclick="switchAuthTab('register')">가입</div>
+    </div>
+    <div id="auth-form-login" class="auth-form" style="display:flex">
+      <input id="auth-login-id" type="text"     placeholder="아이디" maxlength="20" autocomplete="username"/>
+      <input id="auth-login-pw" type="password" placeholder="비밀번호" maxlength="30" autocomplete="current-password"/>
+      <button id="auth-login-btn" class="auth-btn">입장하기</button>
+    </div>
+    <div id="auth-form-register" class="auth-form" style="display:none">
+      <input id="auth-reg-id"   type="text"     placeholder="아이디 (영문·숫자·_ 2~20자)" maxlength="20" autocomplete="username"/>
+      <input id="auth-reg-pw"   type="password" placeholder="비밀번호 (4자 이상)" maxlength="30" autocomplete="new-password"/>
+      <input id="auth-reg-nick" type="text"     placeholder="호칭 (닉네임, 최대 10자)" maxlength="10" autocomplete="off"/>
+      <button id="auth-reg-btn" class="auth-btn">가입하기</button>
+    </div>
+    <div id="auth-error"></div>
+  </div>
+</div>
+
+<!-- 유저 HUD (로그인 후) -->
+<div id="user-hud" style="display:none">
+  <span id="user-nick"></span>
+  <button onclick="saveGame()">💾 저장</button>
+  <button onclick="logoutUser()">← 나가기</button>
+</div>
+
+<!-- Phaser 캔버스 컨테이너 -->
+<div id="game-root"></div>
+
+<!-- 서신 (채팅) -->
+<div id="chat">
+  <div id="chat-header">📜 서신</div>
+  <div id="chat-log"></div>
+  <div id="chat-input-row">
+    <input id="chat-input" type="text" placeholder="전언을 입력하고 Enter" maxlength="60" />
+    <button id="chat-send">전달</button>
+  </div>
+</div>
+
+<!-- 과업 HUD -->
+<div id="quest-hud" style="display:none">
+  <div id="quest-hud-header">📜 진행 중인 과업</div>
+  <div id="quest-hud-name"></div>
+  <div id="quest-hud-desc"></div>
+</div>
+
+<!-- 과업 완료 팝업 -->
+<div id="quest-complete">
+  <div class="qc-icon">🎊</div>
+  <div class="qc-label">과업 완료!</div>
+  <div class="qc-title">수고하셨습니다!</div>
+  <div class="qc-name">두루마리에 "안녕" 적기</div>
+  <div class="qc-reward">✨ 서리에게 고서를 하사받았습니다.</div>
+  <div class="qc-item-box">
+    <div class="qc-item-icon">📜</div>
+    <div class="qc-item-info">
+      <div class="qc-item-get">물품 획득!</div>
+      <div class="qc-item-name">고서 (古書)</div>
+      <div class="qc-item-rarity">★ 희귀</div>
+    </div>
+  </div>
+</div>
+
+<!-- 플레이어 기력/내공/냥 HUD -->
+<div id="player-hud">
+  <div class="phud-row">
+    <span class="phud-label">기력</span>
+    <div class="phud-track"><div id="hp-bar" class="phud-bar hp-bar" style="width:100%"></div></div>
+    <span id="hp-val" class="phud-val">100/100</span>
+  </div>
+  <div class="phud-row">
+    <span class="phud-label">내공</span>
+    <div class="phud-track"><div id="mp-bar" class="phud-bar mp-bar" style="width:100%"></div></div>
+    <span id="mp-val" class="phud-val">60/60</span>
+  </div>
+  <div class="phud-row">
+    <span class="phud-label">💰</span>
+    <span id="gold-val" class="phud-gold">200 냥</span>
+  </div>
+  <div class="phud-row">
+    <span class="phud-label">경험</span>
+    <div class="phud-track"><div id="exp-bar" class="phud-bar" style="width:0%;background:#d4af37"></div></div>
+    <span id="exp-val" class="phud-val">Lv.1<div id="stat-point-badge" class="sp-badge" style="display:none"></div></span>
+  </div>
+</div>
+
+<!-- 핫바 -->
+<div id="hotbar">
+  <button class="hotbar-btn" id="btn-inv"    onclick="toggleWin('inv')">  🎒 <span>보따리</span> <span class="kb">I</span></button>
+  <button class="hotbar-btn" id="btn-equip"  onclick="toggleWin('equip')">👘 <span>복식</span>   <span class="kb">C</span></button>
+  <button class="hotbar-btn" id="btn-quest"  onclick="toggleWin('quest')">📜 <span>과업</span>   <span class="kb">J</span></button>
+  <button class="hotbar-btn" id="btn-shop"   onclick="toggleShop()">      🏪 <span>상점</span>   <span class="kb">B</span></button>
+  <button class="hotbar-btn" id="btn-skills" onclick="toggleSkills()">    ⚡ <span>스킬</span>   <span class="kb">K</span></button>
+  <button class="hotbar-btn" id="btn-controls" onclick="toggleWin('controls')">❓ <span>조작</span> <span class="kb">H</span></button>
+  <button class="hotbar-btn" id="btn-merc"     onclick="toggleMercStatus()">  🤝 <span>용병</span>   <span class="kb">M</span></button>
+</div>
+
+<!-- 보따리 창 (인벤토리) -->
+<div id="win-inventory" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">🎒 보따리</span>
+    <button class="win-close" onclick="closeWin('inv')">✕</button>
+  </div>
+  <div id="inv-grid"></div>
+  <div id="inv-detail">
+    <div id="inv-detail-empty">물품을 선택하세요.</div>
+    <div class="inv-dc" id="inv-dc">
+      <div id="inv-dc-name"></div>
+      <div id="inv-dc-rarity"></div>
+      <div id="inv-dc-desc"></div>
+      <button id="inv-equip-btn"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 복식 창 (장비) -->
+<div id="win-equip" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">👘 복식</span>
+    <button class="win-close" onclick="closeWin('equip')">✕</button>
+  </div>
+  <div id="equip-body"></div>
+  <div id="stat-alloc-panel"></div>
+  <div id="equip-stats">
+    <div class="eq-stats-title">무인 능력치</div>
+    <div class="stat-row"><span class="stat-label">무 력</span><span class="stat-val" id="stat-atk">0</span></div>
+    <div class="stat-row"><span class="stat-label">방패력</span><span class="stat-val" id="stat-def">0</span></div>
+    <div class="stat-row"><span class="stat-label">학 식</span><span class="stat-val" id="stat-wis">0</span></div>
+  </div>
+</div>
+
+<!-- 과업 창 -->
+<div id="win-quest" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">📜 과업</span>
+    <button class="win-close" onclick="closeWin('quest')">✕</button>
+  </div>
+  <div id="q-tabs">
+    <div class="q-tab active" id="qtab-active"    onclick="switchQTab('active')">진행중</div>
+    <div class="q-tab"        id="qtab-completed" onclick="switchQTab('completed')">완료</div>
+  </div>
+  <div id="q-list"></div>
+</div>
+
+<!-- 상점 창 -->
+<div id="win-shop" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">🏪 상점</span>
+    <button class="win-close" onclick="closeShop()">✕</button>
+  </div>
+  <div id="shop-header-row">
+    <div id="shop-tabs">
+      <div class="shop-tab active" id="shop-tab-buy"  onclick="switchShopTab('buy')">구매</div>
+      <div class="shop-tab"        id="shop-tab-sell" onclick="switchShopTab('sell')">매각</div>
+    </div>
+    <div id="shop-gold">💰 0 냥</div>
+  </div>
+  <div id="shop-body"></div>
+</div>
+
+<!-- 스킬 창 -->
+<div id="win-skills" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">⚡ 스킬</span>
+    <button class="win-close" onclick="closeSkills()">✕</button>
+  </div>
+  <div id="skill-list"></div>
+</div>
+
+<!-- 용병 상태창 -->
+<div id="win-merc" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">🤝 용병</span>
+    <button class="win-close" onclick="closeMercStatus()">✕</button>
+  </div>
+  <div id="merc-status-body"></div>
+  <div id="merc-equip-picker"></div>
+</div>
+
+<!-- 용병 고용소 모달 -->
+<div id="win-merc-hire" class="merc-hire-overlay">
+  <div class="merc-hire-modal">
+    <div class="win-title-bar">
+      <span class="win-title">⚔ 용병 고용소</span>
+      <button class="win-close" onclick="closeMercHire()">✕</button>
+    </div>
+    <div id="merc-hire-list"></div>
+  </div>
+</div>
+
+<!-- NPC 대화창 -->
+<div id="dialog">
+  <div id="dialog-name-row">
+    <div id="dialog-dot"></div>
+    <span id="dialog-name"></span>
+  </div>
+  <div id="dialog-text"></div>
+  <div id="dialog-footer">
+    <span id="dialog-progress"></span>
+    <span id="dialog-hint"></span>
+  </div>
+</div>
+
+<!-- 파이썬 서책 모달 (코딩) -->
+<div id="code-overlay">
+  <div id="code-modal">
+    <div id="code-header">
+      <span id="code-title">📝 파이썬 서책 열람</span>
+      <button id="code-close">✕</button>
+    </div>
+    <div id="code-body">
+      <div id="code-editor-area">
+        <textarea id="code-textarea" spellcheck="false"
+          placeholder="# 이곳에 파이썬 코드를 적으시오&#10;print('안녕하시오!')"></textarea>
+        <div id="code-toolbar">
+          <button id="code-run" disabled>▶ 실행</button>
+          <button id="code-clear-btn">초기화</button>
+          <span id="code-hint-text">Tab: 들여쓰기 · Ctrl+Enter: 실행</span>
+          <span id="code-status">⏳ 준비 중...</span>
+        </div>
+      </div>
+      <div id="code-output-area">
+        <div id="code-output-label">📋 결과</div>
+        <div id="code-output"><span class="out-hint">실행하면 이곳에 결과가 나타납니다.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 서화 열람 모달 (유튜브 영상) -->
+<div id="video-overlay">
+  <div id="video-modal">
+    <div id="video-header">
+      <span id="video-title">📜 서화 열람</span>
+      <button id="video-close">✕</button>
+    </div>
+    <div id="video-wrapper">
+      <iframe id="video-iframe" src=""
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div id="video-fallback">
+        <p>⚠️ 로컬 파일에서는 유튜브 임베드가 차단됩니다.</p>
+        <p>아래 방법 중 하나로 서버를 실행한 뒤 다시 접속해주세요.</p>
+        <div class="server-cmds">
+          <div class="cmd-block">
+            <span class="cmd-label">Python (권장)</span>
+            <code>python -m http.server 8080</code>
+          </div>
+          <div class="cmd-block">
+            <span class="cmd-label">Node.js</span>
+            <code>npx serve .</code>
+          </div>
+        </div>
+        <p class="cmd-then">실행 후 브라우저에서 → <strong>http://localhost:8080</strong></p>
+        <a id="yt-direct-link" href="" target="_blank" rel="noopener">▶ 유튜브에서 직접 열기</a>
+      </div>
+    </div>
+    <div id="video-hint">ESC 또는 ✕ 버튼으로 닫기</div>
+  </div>
+</div>
+
+<!-- 조작키 안내창 -->
+<div id="win-controls" class="game-window">
+  <div class="win-title-bar">
+    <span class="win-title">❓ 조작키 안내</span>
+    <button class="win-close" onclick="closeWin('controls')">✕</button>
+  </div>
+  <div id="controls-body">
+    <div class="ctrl-section">
+      <div class="ctrl-sec-title">이동</div>
+      <div class="ctrl-row"><span class="ctrl-key">↑↓←→ / WASD</span><span class="ctrl-desc">이동</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">Space</span><span class="ctrl-desc">회피 (대시)</span></div>
+    </div>
+    <div class="ctrl-section">
+      <div class="ctrl-sec-title">전투</div>
+      <div class="ctrl-row"><span class="ctrl-key">E</span><span class="ctrl-desc">기본 공격 / 상호작용</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">1</span><span class="ctrl-desc">print() 공격</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">2</span><span class="ctrl-desc">for 반복타격</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">3</span><span class="ctrl-desc">def() 수련 (방어 버프)</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">4</span><span class="ctrl-desc">import 소환 (범위 공격)</span></div>
+    </div>
+    <div class="ctrl-section">
+      <div class="ctrl-sec-title">창 열기/닫기</div>
+      <div class="ctrl-row"><span class="ctrl-key">I</span><span class="ctrl-desc">보따리 (인벤토리)</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">C</span><span class="ctrl-desc">복식 (장비 + 능력치)</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">J</span><span class="ctrl-desc">과업 (퀘스트)</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">B</span><span class="ctrl-desc">상점</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">K</span><span class="ctrl-desc">스킬창</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">H</span><span class="ctrl-desc">조작키 안내</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">M</span><span class="ctrl-desc">용병 상태창</span></div>
+    </div>
+    <div class="ctrl-section">
+      <div class="ctrl-sec-title">이동 (포탈)</div>
+      <div class="ctrl-row"><span class="ctrl-key">Z</span><span class="ctrl-desc">포탈/NPC 상호작용 (월드)</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">우측 포탈</span><span class="ctrl-desc">규장각 / 심산유곡</span></div>
+      <div class="ctrl-row"><span class="ctrl-key">좌측 포탈</span><span class="ctrl-desc">건너 마을</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 스크립트 로딩 순서 ═══ -->
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+
+<!-- 1. 데이터 (의존성 없음) -->
+<script src="js/data/constants.js"></script>
+<script src="js/data/maps.js"></script>
+<script src="js/data/npcs.js"></script>
+<script src="js/data/quests.js"></script>
+<script src="js/data/challenges.js"></script>
+<script src="js/data/items.js"></script>
+<script src="js/data/monsters.js"></script>
+<script src="js/data/skills.js"></script>
+<script src="js/data/mercenaries.js"></script>
+
+<!-- 2. 그리기 함수 -->
+<script src="js/draw.js"></script>
+
+<!-- 3. UI (데이터에 의존) -->
+<script src="js/ui/chat.js"></script>
+<script src="js/ui/dialog.js"></script>
+<script src="js/ui/modals.js"></script>
+<script src="js/ui/inventory.js"></script>
+<script src="js/ui/quest.js"></script>
+<script src="js/ui/hud.js"></script>
+<script src="js/ui/shop.js"></script>
+<script src="js/ui/skills.js"></script>
+<script src="js/ui/mercenary.js"></script>
+
+<!-- 4. 씬 (데이터 + UI에 의존) -->
+<script src="js/scenes/WorldScene.js"></script>
+<script src="js/scenes/Room2Scene.js"></script>
+<script src="js/scenes/HuntScene.js"></script>
+<script src="js/scenes/ForestScene.js"></script>
+<script src="js/scenes/VillageScene.js"></script>
+
+<!-- 5. 게임 시작 래퍼 (startGame 정의) -->
+<script src="js/main.js"></script>
+
+<!-- 6. 인증 (startGame 호출) -->
+<script src="js/auth.js"></script>
+
+</body>
+</html>
